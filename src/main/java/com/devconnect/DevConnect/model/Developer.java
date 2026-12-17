@@ -133,6 +133,16 @@ public class Developer {
         return skills;
     }
 
+    public void setSkills(List<Skill> skills) {
+        List<Skill> replacement = new ArrayList<>(skills);
+        if (this.skills == null) {
+            this.skills = replacement;
+        } else {
+            this.skills.clear();
+            this.skills.addAll(replacement);
+        }
+    }
+
     public void addSkills(List<Skill> skills) {
         if(this.skills == null) {
             this.skills = new ArrayList<>();
@@ -202,6 +212,6 @@ public class Developer {
     }
 
     public int getActiveProjectCount() {
-        return projectsOwned.size();
+        return projectsOwned == null ? 0 : projectsOwned.size();
     }
 }
