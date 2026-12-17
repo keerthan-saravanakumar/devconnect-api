@@ -2,7 +2,12 @@ package com.devconnect.DevConnect.dto.developer;
 
 import jakarta.validation.constraints.*;
 import org.hibernate.validator.constraints.URL;
+import java.util.List;
 
+/**
+ * Body of POST /api/v1/developers.
+ * skillIds is optional; every id must refer to an existing skill.
+ */
 public class CreateDeveloperRequestDTO {
 
     @NotBlank(message = "Name is required and must not be blank")
@@ -23,29 +28,30 @@ public class CreateDeveloperRequestDTO {
     private String phoneNumber;
 
     @NotBlank(message = "Bio is required and must not be empty")
-    @Size(max = 2000, message = "Bio must not exceed 2000 characters")
+    @Size(max = 255, message = "Bio must not exceed 255 characters")
     private String bio;
 
     @URL(message = "Please enter a valid URL")
+    @Size(max = 255, message = "GitHub URL must not exceed 255 characters")
     private String githubUrl;
 
     @URL(message = "Please enter a valid URL")
+    @Size(max = 255, message = "LinkedIn URL must not exceed 255 characters")
     private String linkedInUrl;
 
     @NotNull(message = "Years of experience is required")
-    @Min(value = 0, message = "Years of experience cannot be negative")
-    @Max(value = 60, message = "Years of experience cannot exceed 60")
+    @DecimalMin(value = "0", message = "Years of experience cannot be negative")
+    @DecimalMax(value = "60", message = "Years of experience cannot exceed 60")
     private Double yearsOfExperience;
 
-    public CreateDeveloperRequestDTO() {}
-
+    private List<@NotNull(message = "Skill ids must not contain null") Long> skillIds;
 
     public String getName() {
         return name;
     }
 
     public void setName(String name) {
-        this.name = name;
+        this.name = name == null ? null : name.trim();
     }
 
     public String getEmail() {
@@ -53,7 +59,7 @@ public class CreateDeveloperRequestDTO {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = email == null ? null : email.trim();
     }
 
     public String getPhoneNumber() {
@@ -61,7 +67,7 @@ public class CreateDeveloperRequestDTO {
     }
 
     public void setPhoneNumber(String phoneNumber) {
-        this.phoneNumber = phoneNumber;
+        this.phoneNumber = phoneNumber == null ? null : phoneNumber.trim();
     }
 
     public String getBio() {
@@ -69,7 +75,7 @@ public class CreateDeveloperRequestDTO {
     }
 
     public void setBio(String bio) {
-        this.bio = bio;
+        this.bio = bio == null ? null : bio.trim();
     }
 
     public String getGithubUrl() {
@@ -77,7 +83,7 @@ public class CreateDeveloperRequestDTO {
     }
 
     public void setGithubUrl(String githubUrl) {
-        this.githubUrl = githubUrl;
+        this.githubUrl = githubUrl == null ? null : githubUrl.trim();
     }
 
     public String getLinkedInUrl() {
@@ -85,7 +91,7 @@ public class CreateDeveloperRequestDTO {
     }
 
     public void setLinkedInUrl(String linkedInUrl) {
-        this.linkedInUrl = linkedInUrl;
+        this.linkedInUrl = linkedInUrl == null ? null : linkedInUrl.trim();
     }
 
     public Double getYearsOfExperience() {
@@ -94,5 +100,13 @@ public class CreateDeveloperRequestDTO {
 
     public void setYearsOfExperience(Double yearsOfExperience) {
         this.yearsOfExperience = yearsOfExperience;
+    }
+
+    public List<@NotNull(message = "Skill ids must not contain null") Long> getSkillIds() {
+        return skillIds;
+    }
+
+    public void setSkillIds(List<@NotNull(message = "Skill ids must not contain null") Long> skillIds) {
+        this.skillIds = skillIds;
     }
 }
