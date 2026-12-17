@@ -2,70 +2,119 @@ package com.devconnect.DevConnect.service.Impl;
 
 import com.devconnect.DevConnect.dto.developer.CreateDeveloperRequestDTO;
 import com.devconnect.DevConnect.dto.developer.DeveloperResponseDTO;
+import com.devconnect.DevConnect.dto.developer.PatchDeveloperRequestDTO;
+import com.devconnect.DevConnect.dto.developer.UpdateDeveloperRequestDTO;
+import com.devconnect.DevConnect.exception.DuplicateResourceException;
 import com.devconnect.DevConnect.exception.ResourceNotFoundException;
+import com.devconnect.DevConnect.mapper.DeveloperMapper;
 import com.devconnect.DevConnect.model.Developer;
+import com.devconnect.DevConnect.model.Skill;
 import com.devconnect.DevConnect.repository.DeveloperRepository;
 import com.devconnect.DevConnect.service.DeveloperService;
+import com.devconnect.DevConnect.service.SkillResolver;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import javax.swing.text.html.Option;
 import java.util.List;
-import java.util.Optional;
 
+// Read-only by default; the write methods below opt back in. Responses are mapped inside the
+// transaction because skills and owned projects are lazy associations.
 @Service
+@Transactional(readOnly = true)
 public class DeveloperServiceImpl implements DeveloperService {
 
     private final DeveloperRepository developerRepository;
+    private final SkillResolver skillResolver;
+    private final DeveloperMapper developerMapper;
 
-    public DeveloperServiceImpl(DeveloperRepository developerRepository) {
+    public DeveloperServiceImpl(DeveloperRepository developerRepository,
+                                SkillResolver skillResolver,
+                                DeveloperMapper developerMapper) {
         this.developerRepository = developerRepository;
+        this.skillResolver = skillResolver;
+        this.developerMapper = developerMapper;
     }
 
     @Override
-    public List<Developer> getAllDevelopers() {
-        return developerRepository.findAll();
+    public List<DeveloperResponseDTO> getAllDevelopers() {
+        return developerRepository.findAll(Sort.by("developerId")).stream()
+                .map(developerMapper::toResponse)
+                .toList();
     }
 
     @Override
     public DeveloperResponseDTO getDeveloperById(Long developerId) {
-        Optional<Developer> developer =  developerRepository.findById(developerId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Developer", "id", developerId
-                ));
-
-        return DeveloperResponseDTO.from(developer.get());
+        return developerMapper.toResponse(findDeveloper(developerId));
     }
 
     @Override
-    public List<Developer> getDevelopersBySkill(String skill) {
-
-        return developerRepository.getDeveloperBySkill(skill);
-
+    public List<DeveloperResponseDTO> getDevelopersBySkill(String skill) {
+        return developerRepository.findBySkillName(skill.trim()).stream()
+                .map(developerMapper::toResponse)
+                .toList();
     }
 
     @Override
-    public DeveloperResponseDTO createDeveloper(
-            CreateDeveloperRequestDTO createDeveloperRequestDTO
-    ) {
-
-        if(developerRepository.existsByEmailOrPhoneNumber(
-                createDeveloperRequestDTO.getEmail(), createDeveloperRequestDTO.getPhoneNumber())) {
-            return null;
+    @Transactional
+    public DeveloperResponseDTO createDeveloper(CreateDeveloperRequestDTO request) {
+        if (developerRepository.existsByEmailIgnoreCase(request.getEmail())) {
+            throw new DuplicateResourceException("Developer", "email", request.getEmail());
+        }
+        if (developerRepository.existsByPhoneNumber(request.getPhoneNumber())) {
+            throw new DuplicateResourceException("Developer", "phone number", request.getPhoneNumber());
         }
 
-        Developer newDeveloper = new Developer();
-        newDeveloper.setName(createDeveloperRequestDTO.getName());
-        newDeveloper.setEmail(createDeveloperRequestDTO.getEmail());
-        newDeveloper.setPhoneNumber(createDeveloperRequestDTO.getPhoneNumber());
-        newDeveloper.setBio(createDeveloperRequestDTO.getBio());
-        newDeveloper.setLinkedInURL(createDeveloperRequestDTO.getLinkedInUrl());
-        newDeveloper.setGitHubURL(createDeveloperRequestDTO.getGithubUrl());
-
-
-
-        Developer savedDeveloper = developerRepository.save(newDeveloper);
-
-        return DeveloperResponseDTO.from(savedDeveloper);
+        List<Skill> skills = skillResolver.resolve(request.getSkillIds());
+        Developer saved = developerRepository.save(developerMapper.toEntity(request, skills));
+        return developerMapper.toResponse(saved);
     }
 
+    @Override
+    @Transactional
+    public DeveloperResponseDTO replaceDeveloper(Long developerId, UpdateDeveloperRequestDTO request) {
+        Developer developer = findDeveloper(developerId);
+        ensureEmailAvailable(request.getEmail(), developerId);
+        ensurePhoneAvailable(request.getPhoneNumber(), developerId);
+
+        List<Skill> skills = skillResolver.resolve(request.getSkillIds());
+        developerMapper.applyUpdate(developer, request, skills);
+        // flush so @PreUpdate has set updatedAt before the response is built
+        return developerMapper.toResponse(developerRepository.saveAndFlush(developer));
+    }
+
+    @Override
+    @Transactional
+    public DeveloperResponseDTO updateDeveloper(Long developerId, PatchDeveloperRequestDTO request) {
+        Developer developer = findDeveloper(developerId);
+        if (request.getEmail() != null) {
+            ensureEmailAvailable(request.getEmail(), developerId);
+        }
+        if (request.getPhoneNumber() != null) {
+            ensurePhoneAvailable(request.getPhoneNumber(), developerId);
+        }
+
+        List<Skill> skills = request.getSkillIds() == null
+                ? null
+                : skillResolver.resolve(request.getSkillIds());
+        developerMapper.applyPatch(developer, request, skills);
+        return developerMapper.toResponse(developerRepository.saveAndFlush(developer));
+    }
+
+    private Developer findDeveloper(Long developerId) {
+        return developerRepository.findById(developerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Developer", "id", developerId));
+    }
+
+    private void ensureEmailAvailable(String email, Long developerId) {
+        if (developerRepository.existsByEmailIgnoreCaseAndDeveloperIdNot(email, developerId)) {
+            throw new DuplicateResourceException("Developer", "email", email);
+        }
+    }
+
+    private void ensurePhoneAvailable(String phoneNumber, Long developerId) {
+        if (developerRepository.existsByPhoneNumberAndDeveloperIdNot(phoneNumber, developerId)) {
+            throw new DuplicateResourceException("Developer", "phone number", phoneNumber);
+        }
+    }
 }
